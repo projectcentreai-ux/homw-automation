@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ellectra Automation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        .device-btn {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .device-btn:active {
+            transform: scale(0.95);
+        }
+        
+        .device-btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .device-btn:active::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        .status-green {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            box-shadow: 0 10px 25px rgba(16, 185, 129, 0.3);
+        }
+        
+        .status-red {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            box-shadow: 0 10px 25px rgba(239, 68, 68, 0.3);
+        }
+        
+        .sidebar {
+            transition: transform 0.3s ease-in-out;
+        }
+        
+        .sidebar-closed {
+            transform: translateX(-100%);
+        }
+        
+        @media (min-width: 768px) {
+            .sidebar-closed {
+                transform: translateX(0);
+            }
+        }
+        
+        .pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+        
+        .slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        body.dark {
+            background-color: #111827;
+            color: #f3f4f6;
+        }
+        
+        body.dark .bg-white {
+            background-color: #1f2937 !important;
+        }
+        
+        body.dark .text-gray-800 {
+            color: #f3f4f6 !important;
+        }
+        
+        body.dark .text-gray-700 {
+            color: #d1d5db !important;
+        }
+        
+        body.dark .text-gray-600 {
+            color: #9ca3af !important;
+        }
+        
+        body.dark .border-gray-300 {
+            border-color: #374151 !important;
+        }
+        
+        body.dark input, body.dark select {
+            background-color: #374151 !important;
+            color: #f3f4f6 !important;
+        }
+        
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 16px 24px;
+            border-radius: 12px;
+            background: white;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            z-index: 9999;
+            animation: slideInRight 0.3s ease-out;
+        }
+        
+        @keyframes slideInRight {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .normal-switch-badge {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-block;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans antialiased">
+    <!-- Sidebar -->
+    <div id="sidebar" class="sidebar fixed left-0 top-0 h-full w-64 bg-white shadow-2xl z-50 md:translate-x-0 sidebar-closed">
+        <div class="p-6">
+            <div class="flex items-center justify-between mb-8">
+                <div class="flex items-center space-x-3">
+                    <img id="logo" src="https://via.placeholder.com/40/4F46E5/FFFFFF?text=E" alt="Logo" class="w-10 h-10 rounded-lg">
+                    <h1 class="text-xl font-bold text-gray-800">Ellectra</h1>
+                </div>
+                <button onclick="toggleSidebar()" class="md:hidden text-gray-600 hover:text-gray-800">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <nav class="space-y-2">
+                <a href="#" onclick="showSection('dashboard')" class="nav-link flex items-center space-x-3 p-3 rounded-lg hover:bg-indigo-50 text-gray-700 hover:text-indigo-600 transition-all">
+                    <i class="fas fa-home w-5"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#" onclick="showSection('profile')" class="nav-link flex items-center space-x-3 p-3 rounded-lg hover:bg-indigo-50 text-gray-700 hover:text-indigo-600 transition-all">
+                    <i class="fas fa-user w-5"></i>
+                    <span>Profile</span>
+                </a>
+                <a href="#" onclick="showSection('edit')" class="nav-link flex items-center space-x-3 p-3 rounded-lg hover:bg-indigo-50 text-gray-700 hover:text-indigo-600 transition-all">
+                    <i class="fas fa-edit w-5"></i>
+                    <span>Edit Dashboard</span>
+                </a>
+                <a href="#" onclick="showSection('timer')" class="nav-link flex items-center space-x-3 p-3 rounded-lg hover:bg-indigo-50 text-gray-700 hover:text-indigo-600 transition-all">
+                    <i class="fas fa-clock w-5"></i>
+                    <span>Timer Settings</span>
+                </a>
+                <a href="#" onclick="toggleTheme()" class="nav-link flex items-center space-x-3 p-3 rounded-lg hover:bg-indigo-50 text-gray-700 hover:text-indigo-600 transition-all">
+                    <i class="fas fa-moon w-5" id="themeIcon"></i>
+                    <span id="themeText">Dark Mode</span>
+                </a>
+                <div class="pt-4 border-t border-gray-200">
+                    <a href="#" onclick="logout()" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-red-50 text-red-600 hover:text-red-700 transition-all">
+                        <i class="fas fa-sign-out-alt w-5"></i>
+                        <span>Logout</span>
+                    </a>
+                </div>
+            </nav>
+        </div>
+        
+        <div class="absolute bottom-0 left-0 right-0 p-6 border-t border-gray-200">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <div id="connectionStatus" class="w-3 h-3 rounded-full bg-red-500 pulse"></div>
+                    <span class="text-sm text-gray-600" id="connectionText">Connecting...</span>
+                </div>
+            </div>
+            <div class="mt-2 text-xs text-gray-500" id="deviceInfo">
+                <i class="fas fa-microchip mr-1"></i>
+                <span id="deviceIP">--.--.--.--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="md:ml-64 min-h-screen">
+        <!-- Header -->
+        <header class="bg-white shadow-sm sticky top-0 z-40">
+            <div class="flex items-center justify-between p-4">
+                <button onclick="toggleSidebar()" class="md:hidden text-gray-600 hover:text-gray-800 p-2 rounded-lg hover:bg-gray-100">
+                    <i class="fas fa-bars text-xl"></i>
+                </button>
+                <h2 class="text-2xl font-bold text-gray-800">
+                    <i class="fas fa-home text-indigo-600 mr-2"></i>
+                    Home Automation
+                </h2>
+                <div class="flex items-center space-x-4">
+                    <div class="hidden sm:block text-sm text-gray-600">
+                        <i class="far fa-clock mr-1"></i>
+                        <span id="currentTime">--:--:--</span>
+                    </div>
+                    <div class="hidden sm:block text-sm text-gray-600">
+                        <i class="far fa-calendar mr-1"></i>
+                        <span id="currentDate">-- --- ----</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dashboard Section -->
+        <section id="dashboardSection" class="p-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
+                <!-- Device 1: Fan -->
+                <div class="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-shadow slide-in">
+                    <div class="text-center">
+                        <div class="mb-4 text-gray-700">
+                            <i class="fas fa-fan text-6xl"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-4 text-gray-800" id="deviceName1">Fan</h3>
+                        <button onclick="toggleDevice(1)" id="btn1" class="device-btn w-full py-4 rounded-xl text-white font-semibold status-red relative">
+                            <span id="status1" class="relative z-10">OFF</span>
+                        </button>
+                        <div class="mt-3 text-xs text-gray-500">
+                            <i class="fas fa-plug mr-1"></i>
+                            <span>Pin 17</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Device 2: Light 1 -->
+                <div class="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-shadow slide-in" style="animation-delay: 0.1s">
+                    <div class="text-center">
+                        <div class="mb-4 text-gray-700">
+                            <i class="fas fa-lightbulb text-6xl"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-4 text-gray-800" id="deviceName2">Light 1</h3>
+                        <button onclick="toggleDevice(2)" id="btn2" class="device-btn w-full py-4 rounded-xl text-white font-semibold status-red relative">
+                            <span id="status2" class="relative z-10">OFF</span>
+                        </button>
+                        <div class="mt-3 text-xs text-gray-500">
+                            <i class="fas fa-plug mr-1"></i>
+                            <span>Pin 23</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Device 3: Light 2 -->
+                <div class="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-shadow slide-in" style="animation-delay: 0.2s">
+                    <div class="text-center">
+                        <div class="mb-4 text-gray-700">
+                            <i class="fas fa-lightbulb text-6xl"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-4 text-gray-800" id="deviceName3">Light 2</h3>
+                        <button onclick="toggleDevice(3)" id="btn3" class="device-btn w-full py-4 rounded-xl text-white font-semibold status-red relative">
+                            <span id="status3" class="relative z-10">OFF</span>
+                        </button>
+                        <div class="mt-3 text-xs text-gray-500">
+                            <i class="fas fa-plug mr-1"></i>
+                            <span>Pin 22</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Device 4: LED (Normal Switch) -->
+                <div class="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-shadow slide-in" style="animation-delay: 0.3s">
+                    <div class="text-center">
+                        <div class="mb-4 text-gray-700">
+                            <i class="fas fa-lightbulb text-6xl"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-4 text-gray-800" id="deviceName4">LED Light</h3>
+                        <button onclick="toggleDevice(4)" id="btn4" class="device-btn w-full py-4 rounded-xl text-white font-semibold status-red relative">
+                            <span id="status4" class="relative z-10">OFF</span>
+                        </button>
+                        <div class="mt-3">
+                            <span class="normal-switch-badge">
+                                <i class="fas fa-toggle-on mr-1"></i>
+                                Normal Switch
+                            </span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-500">
+                            <i class="fas fa-plug mr-1"></i>
+                            <span>Pin 21</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Info -->
+            <div class="max-w-7xl mx-auto mt-6">
+                <div class="bg-white rounded-2xl p-6 shadow-lg">
+                    <h3 class="text-lg font-semibold mb-4 text-gray-800">
+                        <i class="fas fa-info-circle text-indigo-600 mr-2"></i>
+                        System Information
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="text-sm text-gray-600">MQTT Status</div>
+                            <div class="text-lg font-semibold text-gray-800" id="mqttStatus">Connecting...</div>
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="text-sm text-gray-600">ESP32 IP</div>
+                            <div class="text-lg font-semibold text-gray-800" id="espIP">--.--.--.--</div>
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="text-sm text-gray-600">Signal Strength</div>
+                            <div class="text-lg font-semibold text-gray-800" id="signalStrength">-- dBm</div>
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <div class="text-sm text-gray-600">Uptime</div>
+                            <div class="text-lg font-semibold text-gray-800" id="uptime">--:--:--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Profile Section -->
+        <section id="profileSection" class="p-6 hidden">
+            <div class="max-w-2xl mx-auto bg-white rounded-2xl p-8 shadow-lg">
+                <h2 class="text-2xl font-bold mb-6 text-gray-800">
+                    <i class="fas fa-user-circle text-indigo-600 mr-2"></i>
+                    Profile Settings
+                </h2>
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Username</label>
+                        <input type="text" value="ellectra" class="w-full p-3 border border-gray-300 rounded-lg bg-gray-50" disabled>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                        <input type="email" id="userEmail" placeholder="user@ellectra.com" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Device IP Address</label>
+                        <input type="text" id="profileDeviceIP" value="Not Connected" class="w-full p-3 border border-gray-300 rounded-lg bg-gray-50" disabled>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">MQTT Server</label>
+                        <input type="text" value="broker.emqx.io:1883" class="w-full p-3 border border-gray-300 rounded-lg bg-gray-50" disabled>
+                    </div>
+                    <button onclick="saveProfile()" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition-colors font-semibold">
+                        <i class="fas fa-save mr-2"></i>
+                        Save Changes
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Edit Dashboard Section -->
+        <section id="editSection" class="p-6 hidden">
+            <div class="max-w-2xl mx-auto bg-white rounded-2xl p-8 shadow-lg">
+                <h2 class="text-2xl font-bold mb-6 text-gray-800">
+                    <i class="fas fa-edit text-indigo-600 mr-2"></i>
+                    Edit Dashboard
+                </h2>
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                            <i class="fas fa-image mr-1"></i>
+                            Logo URL
+                        </label>
+                        <div class="flex gap-2">
+                            <input type="text" id="logoUrl" placeholder="https://example.com/logo.png" class="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                            <button onclick="updateLogo()" class="px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-4 pt-4 border-t border-gray-200">
+                        <h3 class="font-semibold text-lg text-gray-800">
+                            <i class="fas fa-tag mr-2"></i>
+                            Device Names
+                        </h3>
+                        
+                        <div>
+                            <label class="block text-sm text-gray-600 mb-1">
+                                <i class="fas fa-fan mr-1"></i>
+                                Device 1 Name
+                            </label>
+                            <input type="text" id="editName1" value="Fan" maxlength="20" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm text-gray-600 mb-1">
+                                <i class="fas fa-lightbulb mr-1"></i>
+                                Device 2 Name
+                            </label>
+                            <input type="text" id="editName2" value="Light 1" maxlength="20" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm text-gray-600 mb-1">
+                                <i class="fas fa-lightbulb mr-1"></i>
+                                Device 3 Name
+                            </label>
+                            <input type="text" id="editName3" value="Light 2" maxlength="20" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm text-gray-600 mb-1">
+                                <i class="fas fa-lightbulb mr-1"></i>
+                                Device 4 Name (Normal Switch)
+                            </label>
+                            <input type="text" id="editName4" value="LED Light" maxlength="20" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                    </div>
+                    
+                    <button onclick="saveDeviceNames()" class="w-full bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition-colors font-semibold">
+                        <i class="fas fa-check-circle mr-2"></i>
+                        Save All Changes
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Timer Section -->
+        <section id="timerSection" class="p-6 hidden">
+            <div class="max-w-4xl mx-auto space-y-6">
+                <div class="bg-gradient-to-r from-orange-50 to-yellow-50 border-l-4 border-orange-500 rounded-lg p-4">
+                    <p class="text-orange-800 font-medium">
+                        <i class="fas fa-exclamation-triangle mr-2"></i>
+                        Device 4 (LED Light) is a normal ON/OFF switch and does NOT support timer functionality.
+                    </p>
+                    <p class="text-orange-600 text-sm mt-1">
+                        Only Devices 1, 2, and 3 can be controlled by timers.
+                    </p>
+                </div>
+
+                <!-- Device 1 Timer -->
+                <div class="bg-white rounded-2xl p-8 shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-gray-800">
+                        <i class="fas fa-fan text-indigo-600 mr-2"></i>
+                        <span id="timerDeviceName1">Device 1</span> Timer
+                    </h2>
+                    <div class="space-y-6">
+                        <div class="flex items-center justify-between p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg">
+                            <div>
+                                <span class="font-semibold text-gray-800">Enable Automatic Timer</span>
+                                <p class="text-sm text-gray-600 mt-1">Auto on/off based on schedule</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="timerEnabled1" class="sr-only peer">
+                                <div class="w-14 h-7 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <i class="fas fa-moon mr-1"></i>
+                                    Start Time
+                                </label>
+                                <select id="timerStart1" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+                                    <option value="0">12:00 AM</option>
+                                    <option value="1">1:00 AM</option>
+                                    <option value="2">2:00 AM</option>
+                                    <option value="3">3:00 AM</option>
+                                    <option value="4">4:00 AM</option>
+                                    <option value="5">5:00 AM</option>
+                                    <option value="6">6:00 AM</option>
+                                    <option value="7">7:00 AM</option>
+                                    <option value="8">8:00 AM</option>
+                                    <option value="9">9:00 AM</option>
+                                    <option value="10">10:00 AM</option>
+                                    <option value="11">11:00 AM</option>
+                                    <option value="12">12:00 PM</option>
+                                    <option value="13">1:00 PM</option>
+                                    <option value="14">2:00 PM</option>
+                                    <option value="15">3:00 PM</option>
+                                    <option value="16">4:00 PM</option>
+                                    <option value="17">5:00 PM</option>
+                                    <option value="18" selected>6:00 PM</option>
+                                    <option value="19">7:00 PM</option>
+                                    <option value="20">8:00 PM</option>
+                                    <option value="21">9:00 PM</option>
+                                    <option value="22">10:00 PM</option>
+                                    <option value="23">11:00 PM</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <i class="fas fa-sun mr-1"></i>
+                                    End Time
+                                </label>
+                                <select id="timerEnd1" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+                                    <option value="0">12:00 AM</option>
+                                    <option value="1">1:00 AM</option>
+                                    <option value="2">2:00 AM</option>
+                                    <option value="3">3:00 AM</option>
+                                    <option value="4">4:00 AM</option>
+                                    <option value="5">5:00 AM</option>
+                                    <option value="6" selected>6:00 AM</option>
+                                    <option value="7">7:00 AM</option>
+                                    <option value="8">8:00 AM</option>
+                                    <option value="9">9:00 AM</option>
+                                    <option value="10">10:00 AM</option>
+                                    <option value="11">11:00 AM</option>
+                                    <option value="12">12:00 PM</option>
+                                    <option value="13">1:00 PM</option>
+                                    <option value="14">2:00 PM</option>
+                                    <option value="15">3:00 PM</option>
+                                    <option value="16">4:00 PM</option>
+                                    <option value="17">5:00 PM</option>
+                                    <option value="18">6:00 PM</option>
+                                    <option value="19">7:00 PM</option>
+                                    <option value="20">8:00 PM</option>
+                                    <option value="21">9:00 PM</option>
+                                    <option value="22">10:00 PM</option>
+                                    <option value="23">11:00 PM</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <button onclick="saveTimer(1)" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition-colors font-semibold">
+                            <i class="fas fa-paper-plane mr-2"></i>
+                            Save Device 1 Timer
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Device 2 Timer -->
+                <div class="bg-white rounded-2xl p-8 shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-gray-800">
+                        <i class="fas fa-lightbulb text-indigo-600 mr-2"></i>
+                        <span id="timerDeviceName2">Device 2</span> Timer
+                    </h2>
+                    <div class="space-y-6">
+                        <div class="flex items-center justify-between p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg">
+                            <div>
+                                <span class="font-semibold text-gray-800">Enable Automatic Timer</span>
+                                <p class="text-sm text-gray-600 mt-1">Auto on/off based on schedule</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="timerEnabled2" class="sr-only peer">
+                                <div class="w-14 h-7 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <i class="fas fa-moon mr-1"></i>
+                                    Start Time
+                                </label>
+                                <select id="timerStart2" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+                                    <option value="0">12:00 AM</option>
+                                    <option value="1">1:00 AM</option>
+                                    <option value="2">2:00 AM</option>
+                                    <option value="3">3:00 AM</option>
+                                    <option value="4">4:00 AM</option>
+                                    <option value="5">5:00 AM</option>
+                                    <option value="6">6:00 AM</option>
+                                    <option value="7">7:00 AM</option>
+                                    <option value="8">8:00 AM</option>
+                                    <option value="9">9:00 AM</option>
+                                    <option value="10">10:00 AM</option>
+                                    <option value="11">11:00 AM</option>
+                                    <option value="12">12:00 PM</option>
+                                    <option value="13">1:00 PM</option>
+                                    <option value="14">2:00 PM</option>
+                                    <option value="15">3:00 PM</option>
+                                    <option value="16">4:00 PM</option>
+                                    <option value="17">5:00 PM</option>
+                                    <option value="18" selected>6:00 PM</option>
+                                    <option value="19">7:00 PM</option>
+                                    <option value="20">8:00 PM</option>
+                                    <option value="21">9:00 PM</option>
+                                    <option value="22">10:00 PM</option>
+                                    <option value="23">11:00 PM</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <i class="fas fa-sun mr-1"></i>
+                                    End Time
+                                </label>
+                                <select id="timerEnd2" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+                                    <option value="0">12:00 AM</option>
+                                    <option value="1">1:00 AM</option>
+                                    <option value="2">2:00 AM</option>
+                                    <option value="3">3:00 AM</option>
+                                    <option value="4">4:00 AM</option>
+                                    <option value="5">5:00 AM</option>
+                                    <option value="6" selected>6:00 AM</option>
+                                    <option value="7">7:00 AM</option>
+                                    <option value="8">8:00 AM</option>
+                                    <option value="9">9:00 AM</option>
+                                    <option value="10">10:00 AM</option>
+                                    <option value="11">11:00 AM</option>
+                                    <option value="12">12:00 PM</option>
+                                    <option value="13">1:00 PM</option>
+                                    <option value="14">2:00 PM</option>
+                                    <option value="15">3:00 PM</option>
+                                    <option value="16">4:00 PM</option>
+                                    <option value="17">5:00 PM</option>
+                                    <option value="18">6:00 PM</option>
+                                    <option value="19">7:00 PM</option>
+                                    <option value="20">8:00 PM</option>
+                                    <option value="21">9:00 PM</option>
+                                    <option value="22">10:00 PM</option>
+                                    <option value="23">11:00 PM</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <button onclick="saveTimer(2)" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition-colors font-semibold">
+                            <i class="fas fa-paper-plane mr-2"></i>
+                            Save Device 2 Timer
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Device 3 Timer -->
+                <div class="bg-white rounded-2xl p-8 shadow-lg">
+                    <h2 class="text-2xl font-bold mb-6 text-gray-800">
+                        <i class="fas fa-lightbulb text-indigo-600 mr-2"></i>
+                        <span id="timerDeviceName3">Device 3</span> Timer
+                    </h2>
+                    <div class="space-y-6">
+                        <div class="flex items-center justify-between p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg">
+                            <div>
+                                <span class="font-semibold text-gray-800">Enable Automatic Timer</span>
+                                <p class="text-sm text-gray-600 mt-1">Auto on/off based on schedule</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="timerEnabled3" class="sr-only peer">
+                                <div class="w-14 h-7 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <i class="fas fa-moon mr-1"></i>
+                                    Start Time
+                                </label>
+                                <select id="timerStart3" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+                                    <option value="0">12:00 AM</option>
+                                    <option value="1">1:00 AM</option>
+                                    <option value="2">2:00 AM</option>
+                                    <option value="3">3:00 AM</option>
+                                    <option value="4">4:00 AM</option>
+                                    <option value="5">5:00 AM</option>
+                                    <option value="6">6:00 AM</option>
+                                    <option value="7">7:00 AM</option>
+                                    <option value="8">8:00 AM</option>
+                                    <option value="9">9:00 AM</option>
+                                    <option value="10">10:00 AM</option>
+                                    <option value="11">11:00 AM</option>
+                                    <option value="12">12:00 PM</option>
+                                    <option value="13">1:00 PM</option>
+                                    <option value="14">2:00 PM</option>
+                                    <option value="15">3:00 PM</option>
+                                    <option value="16">4:00 PM</option>
+                                    <option value="17">5:00 PM</option>
+                                    <option value="18" selected>6:00 PM</option>
+                                    <option value="19">7:00 PM</option>
+                                    <option value="20">8:00 PM</option>
+                                    <option value="21">9:00 PM</option>
+                                    <option value="22">10:00 PM</option>
+                                    <option value="23">11:00 PM</option>
+                                </select>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <i class="fas fa-sun mr-1"></i>
+                                    End Time
+                                </label>
+                                <select id="timerEnd3" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500">
+                                    <option value="0">12:00 AM</option>
+                                    <option value="1">1:00 AM</option>
+                                    <option value="2">2:00 AM</option>
+                                    <option value="3">3:00 AM</option>
+                                    <option value="4">4:00 AM</option>
+                                    <option value="5">5:00 AM</option>
+                                    <option value="6" selected>6:00 AM</option>
+                                    <option value="7">7:00 AM</option>
+                                    <option value="8">8:00 AM</option>
+                                    <option value="9">9:00 AM</option>
+                                    <option value="10">10:00 AM</option>
+                                    <option value="11">11:00 AM</option>
+                                    <option value="12">12:00 PM</option>
+                                    <option value="13">1:00 PM</option>
+                                    <option value="14">2:00 PM</option>
+                                    <option value="15">3:00 PM</option>
+                                    <option value="16">4:00 PM</option>
+                                    <option value="17">5:00 PM</option>
+                                    <option value="18">6:00 PM</option>
+                                    <option value="19">7:00 PM</option>
+                                    <option value="20">8:00 PM</option>
+                                    <option value="21">9:00 PM</option>
+                                    <option value="22">10:00 PM</option>
+                                    <option value="23">11:00 PM</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <button onclick="saveTimer(3)" class="w-full bg-indigo-600 text-white py-3 rounded-lg hover:bg-indigo-700 transition-colors font-semibold">
+                            <i class="fas fa-paper-plane mr-2"></i>
+                            Save Device 3 Timer
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // ========================
+        // CONFIGURATION
+        // ========================
+        const MQTT_CONFIG = {
+            broker: 'wss://broker.emqx.io:8084/mqtt',
+            options: {
+                clientId: 'ellectra_web_' + Math.random().toString(16).substr(2, 8),
+                clean: true,
+                reconnectPeriod: 2000,
+                connectTimeout: 10000,
+            }
+        };
+
+        // ========================
+        // GLOBAL VARIABLES
+        // ========================
+        let client = null;
+        let deviceStates = ['red', 'red', 'red', 'red'];
+        let isDarkMode = false;
+        let reconnectAttempts = 0;
+        let maxReconnectAttempts = 10;
+
+        // ========================
+        // MQTT FUNCTIONS
+        // ========================
+        function initMQTT() {
+            try {
+                console.log('🔌 Connecting to MQTT broker:', MQTT_CONFIG.broker);
+                
+                client = mqtt.connect(MQTT_CONFIG.broker, MQTT_CONFIG.options);
+
+                client.on('connect', function() {
+                    console.log('✅ Connected to MQTT broker');
+                    reconnectAttempts = 0;
+                    updateConnectionStatus(true);
+                    
+                    client.subscribe('ellectra/#', {qos: 1}, function(err) {
+                        if (!err) {
+                            console.log('📡 Subscribed to ellectra/#');
+                            showNotification('Connected to MQTT', 'success');
+                        }
+                    });
+                });
+
+                client.on('message', function(topic, message) {
+                    handleMQTTMessage(topic.toString(), message.toString());
+                });
+
+                client.on('error', function(error) {
+                    console.error('❌ MQTT Error:', error);
+                    updateConnectionStatus(false);
+                });
+
+                client.on('offline', function() {
+                    console.log('📴 MQTT Offline');
+                    updateConnectionStatus(false);
+                });
+
+                client.on('reconnect', function() {
+                    reconnectAttempts++;
+                    console.log('🔄 MQTT Reconnecting... Attempt:', reconnectAttempts);
+                    if (reconnectAttempts > maxReconnectAttempts) {
+                        console.error('❌ Max reconnection attempts reached');
+                        client.end(true);
+                        showNotification('Connection failed. Please refresh.', 'error');
+                    }
+                });
+
+                client.on('close', function() {
+                    console.log('🔌 MQTT Connection closed');
+                    updateConnectionStatus(false);
+                });
+
+            } catch (error) {
+                console.error('❌ Failed to initialize MQTT:', error);
+                showNotification('Failed to connect to MQTT', 'error');
+            }
+        }
+
+        function handleMQTTMessage(topic, message) {
+            console.log('📩 Received [' + topic + ']:', message);
+
+            try {
+                if (topic === 'ellectra/feedback') {
+                    const data = JSON.parse(message);
+                    if (data.states && Array.isArray(data.states)) {
+                        deviceStates = data.states;
+                        updateDeviceUI();
+                    }
+                }
+                else if (topic === 'ellectra/status') {
+                    const data = JSON.parse(message);
+                    if (data.ip) {
+                        document.getElementById('deviceIP').textContent = data.ip;
+                        document.getElementById('espIP').textContent = data.ip;
+                        document.getElementById('profileDeviceIP').value = data.ip;
+                    }
+                    if (data.rssi) {
+                        document.getElementById('signalStrength').textContent = data.rssi + ' dBm';
+                    }
+                    if (data.uptime) {
+                        const hours = Math.floor(data.uptime / 3600);
+                        const minutes = Math.floor((data.uptime % 3600) / 60);
+                        const seconds = data.uptime % 60;
+                        document.getElementById('uptime').textContent = 
+                            `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                    }
+                }
+                else if (topic === 'ellectra/timer') {
+                    const data = JSON.parse(message);
+                    if (data.timers && Array.isArray(data.timers)) {
+                        data.timers.forEach(timer => {
+                            const device = timer.device;
+                            if (device >= 1 && device <= 3) {
+                                document.getElementById('timerStart' + device).value = timer.start;
+                                document.getElementById('timerEnd' + device).value = timer.end;
+                                document.getElementById('timerEnabled' + device).checked = timer.enabled;
+                            }
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error('❌ Error parsing message:', e);
+            }
+        }
+
+        function toggleDevice(deviceNum) {
+            if (!client || !client.connected) {
+                showNotification('Not connected to MQTT broker!', 'error');
+                return;
+            }
+
+            const message = 'toggle' + deviceNum;
+            client.publish('ellectra/command', message, {qos: 1, retain: false}, function(err) {
+                if (err) {
+                    console.error('❌ Publish error:', err);
+                    showNotification('Failed to send command', 'error');
+                } else {
+                    console.log('✅ Sent:', message);
+                    showNotification('Command sent: Toggle Device ' + deviceNum, 'info');
+                }
+            });
+        }
+
+        // ========================
+        // UI UPDATE FUNCTIONS
+        // ========================
+        function updateDeviceUI() {
+            for (let i = 0; i < 4; i++) {
+                const btn = document.getElementById(`btn${i + 1}`);
+                const status = document.getElementById(`status${i + 1}`);
+                
+                if (deviceStates[i] === 'green') {
+                    btn.classList.remove('status-red');
+                    btn.classList.add('status-green');
+                    status.textContent = 'ON';
+                } else {
+                    btn.classList.remove('status-green');
+                    btn.classList.add('status-red');
+                    status.textContent = 'OFF';
+                }
+            }
+        }
+
+        function updateConnectionStatus(connected) {
+            const statusDot = document.getElementById('connectionStatus');
+            const statusText = document.getElementById('connectionText');
+            const mqttStatus = document.getElementById('mqttStatus');
+            
+            if (connected) {
+                statusDot.className = 'w-3 h-3 rounded-full bg-green-500';
+                statusDot.classList.remove('pulse');
+                statusText.textContent = 'Connected';
+                mqttStatus.textContent = 'Connected';
+                mqttStatus.className = 'text-lg font-semibold text-green-600';
+            } else {
+                statusDot.className = 'w-3 h-3 rounded-full bg-red-500 pulse';
+                statusText.textContent = 'Disconnected';
+                mqttStatus.textContent = 'Disconnected';
+                mqttStatus.className = 'text-lg font-semibold text-red-600';
+            }
+        }
+
+        // ========================
+        // SIDEBAR & NAVIGATION
+        // ========================
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('sidebar-closed');
+        }
+
+        function showSection(section) {
+            document.getElementById('dashboardSection').classList.add('hidden');
+            document.getElementById('profileSection').classList.add('hidden');
+            document.getElementById('editSection').classList.add('hidden');
+            document.getElementById('timerSection').classList.add('hidden');
+
+            if (section === 'dashboard') {
+                document.getElementById('dashboardSection').classList.remove('hidden');
+            } else if (section === 'profile') {
+                document.getElementById('profileSection').classList.remove('hidden');
+            } else if (section === 'edit') {
+                document.getElementById('editSection').classList.remove('hidden');
+            } else if (section === 'timer') {
+                document.getElementById('timerSection').classList.remove('hidden');
+            }
+
+            if (window.innerWidth < 768) {
+                toggleSidebar();
+            }
+        }
+
+        // ========================
+        // SETTINGS FUNCTIONS
+        // ========================
+        function updateLogo() {
+            const logoUrl = document.getElementById('logoUrl').value.trim();
+            if (logoUrl) {
+                document.getElementById('logo').src = logoUrl;
+                localStorage.setItem('logoUrl', logoUrl);
+                showNotification('Logo updated successfully!', 'success');
+            } else {
+                showNotification('Please enter a valid logo URL', 'error');
+            }
+        }
+
+        function saveDeviceNames() {
+            for (let i = 1; i <= 4; i++) {
+                const name = document.getElementById(`editName${i}`).value.trim();
+                if (name) {
+                    document.getElementById(`deviceName${i}`).textContent = name;
+                    localStorage.setItem(`deviceName${i}`, name);
+                    
+                    // Update timer section device names for devices 1-3
+                    if (i <= 3) {
+                        document.getElementById(`timerDeviceName${i}`).textContent = name;
+                    }
+                }
+            }
+            showNotification('Device names saved successfully!', 'success');
+            showSection('dashboard');
+        }
+
+        function saveProfile() {
+            const email = document.getElementById('userEmail').value.trim();
+            if (email) {
+                localStorage.setItem('userEmail', email);
+                showNotification('Profile saved successfully!', 'success');
+            }
+        }
+
+        function saveTimer(deviceNum) {
+            if (deviceNum < 1 || deviceNum > 3) {
+                showNotification('Timer only available for Devices 1, 2, and 3!', 'error');
+                return;
+            }
+
+            const start = parseInt(document.getElementById('timerStart' + deviceNum).value);
+            const end = parseInt(document.getElementById('timerEnd' + deviceNum).value);
+            const enabled = document.getElementById('timerEnabled' + deviceNum).checked;
+
+            const timerData = {
+                device: deviceNum,
+                start: start,
+                end: end,
+                enabled: enabled
+            };
+
+            if (client && client.connected) {
+                const message = 'timer:' + JSON.stringify(timerData);
+                client.publish('ellectra/command', message, {qos: 1, retain: true}, function(err) {
+                    if (err) {
+                        showNotification('Failed to save timer settings', 'error');
+                    } else {
+                        showNotification(`Device ${deviceNum} timer saved & sent to ESP32!`, 'success');
+                        localStorage.setItem('timerSettings' + deviceNum, JSON.stringify(timerData));
+                    }
+                });
+            } else {
+                showNotification('Not connected to MQTT broker!', 'error');
+            }
+        }
+
+        // ========================
+        // THEME TOGGLE
+        // ========================
+        function toggleTheme() {
+            isDarkMode = !isDarkMode;
+            const body = document.body;
+            const icon = document.getElementById('themeIcon');
+            const text = document.getElementById('themeText');
+            
+            if (isDarkMode) {
+                body.classList.add('dark');
+                icon.className = 'fas fa-sun w-5';
+                text.textContent = 'Light Mode';
+                localStorage.setItem('theme', 'dark');
+            } else {
+                body.classList.remove('dark');
+                icon.className = 'fas fa-moon w-5';
+                text.textContent = 'Dark Mode';
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+        // ========================
+        // NOTIFICATION SYSTEM
+        // ========================
+        function showNotification(message, type = 'info') {
+            const colors = {
+                success: 'bg-green-500',
+                error: 'bg-red-500',
+                info: 'bg-blue-500',
+                warning: 'bg-yellow-500'
+            };
+            
+            const icons = {
+                success: 'fa-check-circle',
+                error: 'fa-exclamation-circle',
+                info: 'fa-info-circle',
+                warning: 'fa-exclamation-triangle'
+            };
+            
+            const notification = document.createElement('div');
+            notification.className = 'notification ' + colors[type] + ' text-white';
+            notification.innerHTML = `
+                <i class="fas ${icons[type]} mr-2"></i>
+                <span>${message}</span>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.style.animation = 'slideInRight 0.3s ease-out reverse';
+                setTimeout(() => {
+                    notification.remove();
+                }, 300);
+            }, 3000);
+        }
+
+        // ========================
+        // TIME & DATE UPDATE
+        // ========================
+        function updateTime() {
+            const now = new Date();
+            
+            const timeString = now.toLocaleTimeString('en-US', { 
+                hour: '2-digit', 
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true 
+            });
+            document.getElementById('currentTime').textContent = timeString;
+            
+            const dateString = now.toLocaleDateString('en-US', { 
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+            document.getElementById('currentDate').textContent = dateString;
+        }
+
+        // ========================
+        // LOAD SAVED SETTINGS
+        // ========================
+        function loadSettings() {
+            // Load logo
+            const savedLogo = localStorage.getItem('logoUrl');
+            if (savedLogo) {
+                document.getElementById('logo').src = savedLogo;
+                document.getElementById('logoUrl').value = savedLogo;
+            }
+
+            // Load device names
+            for (let i = 1; i <= 4; i++) {
+                const savedName = localStorage.getItem(`deviceName${i}`);
+                if (savedName) {
+                    document.getElementById(`deviceName${i}`).textContent = savedName;
+                    document.getElementById(`editName${i}`).value = savedName;
+                    
+                    // Update timer section device names for devices 1-3
+                    if (i <= 3) {
+                        document.getElementById(`timerDeviceName${i}`).textContent = savedName;
+                    }
+                }
+            }
+
+            // Load theme
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme === 'dark') {
+                toggleTheme();
+            }
+
+            // Load email
+            const savedEmail = localStorage.getItem('userEmail');
+            if (savedEmail) {
+                document.getElementById('userEmail').value = savedEmail;
+            }
+
+            // Load timer settings for devices 1-3
+            for (let i = 1; i <= 3; i++) {
+                const savedTimer = localStorage.getItem('timerSettings' + i);
+                if (savedTimer) {
+                    try {
+                        const timer = JSON.parse(savedTimer);
+                        document.getElementById('timerStart' + i).value = timer.start;
+                        document.getElementById('timerEnd' + i).value = timer.end;
+                        document.getElementById('timerEnabled' + i).checked = timer.enabled;
+                    } catch (e) {
+                        console.error('Error loading timer settings for device ' + i + ':', e);
+                    }
+                }
+            }
+        }
+
+        // ========================
+        // LOGOUT
+        // ========================
+        function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                if (client) {
+                    client.end(true);
+                }
+                showNotification('Logged out successfully', 'info');
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            }
+        }
+
+        // ========================
+        // INITIALIZATION
+        // ========================
+        window.addEventListener('load', function() {
+            console.log('🚀 Initializing Ellectra Home Automation...');
+            console.log('ℹ️ Device 4 is configured as Normal ON/OFF Switch');
+            console.log('ℹ️ Devices 1, 2, 3 support timer functionality');
+            
+            loadSettings();
+            initMQTT();
+            updateTime();
+            setInterval(updateTime, 1000);
+            
+            console.log('✅ Initialization complete!');
+        });
+
+        window.addEventListener('beforeunload', function() {
+            if (client && client.connected) {
+                client.end(true);
+            }
+        });
+    </script>
+</body>
+</html>
